@@ -24,8 +24,9 @@
 ;; caf - center-align-fill                ; (caf 7 #\+ "dii")
 ;; cat - concatenate                      ; (cat "foo" "bar")
 ;; rev - concatenate in reverse           ; (rev "foo" "bar")
-;; spc - space                            ; (spc "foo" "bar")
-;; gap - gap                              ; (gap (4 "-") "foo" "bar")
+;; spc - space items                      ; (spc "foo" "bar")
+;; gap - gap items with spec              ; (gap (4 "-") "foo" "bar")
+;; tie - join items with str              ; (tie "\n" "foo" "bar")
 ;; gen - generate strings                 ; (gen (* 3 (: 0 9)))
 ;; scm - scheme pretty print              ; (scm #f '(a b))
 
@@ -64,6 +65,7 @@
                                (caf . 2)
                                (spc . 0)
                                (gap . 0)
+                               (tie . 1)
                                (lep . 2)
                                (rip . 2)
                                (cat . 0)
@@ -224,10 +226,7 @@
 ;;     (spc "foo" "bar")
 ;;
 (define (format-spc rest)
-;;   (string-join (map fmt (list-specified rest)) " ")
-  (string-join (flatten (map format-atom rest))
-               " ")
-  )
+  (string-join (flatten (map format-atom rest)) " "))
 
 
 ;; Separate fields with sized gap.
@@ -241,6 +240,17 @@
                                      ((size field ...) (values size " " field)))))
     (string-join (flatten (map format-atom (cdr rest)))
                  (string-repeat size char))))
+
+
+;; Separate fields with sized gap.
+;;
+;;     (tie "-" "foo" "bar")
+;;
+(define (format-tie rest)
+  (let-values (((str fields) (match rest
+                               ((str field ...) (values str field)))))
+    (string-join (flatten (map format-atom (cdr rest)))
+                 str)))
 
 
 ;; Generate strings.
@@ -277,6 +287,7 @@
 (define (fmt-caf atom) (call-align center-align-or-clip (delete-nth atom 1) (second atom)))
 (define (fmt-spc atom) (format-spc atom))
 (define (fmt-gap atom) (format-gap atom))
+(define (fmt-tie atom) (format-tie atom))
 (define (fmt-lep atom) (left-pad-entry atom))
 (define (fmt-rip atom) (right-pad-entry atom))
 (define (fmt-cat atom) (format-cat atom))
@@ -305,6 +316,7 @@
       ((caf) (fmt-caf (cdr atom)))
       ((spc) (fmt-spc (cdr atom)))
       ((gap) (fmt-gap (cdr atom)))
+      ((tie) (fmt-tie (cdr atom)))
       ((lep) (fmt-lep (cdr atom)))
       ((rip) (fmt-rip (cdr atom)))
       ((cat) (fmt-cat (cdr atom)))
@@ -527,13 +539,14 @@
                   (else args))))
 
 
-;; (use-modules (tuile pr))
-#;
+(use-modules (tuile pr))
+;; #;
 (when #t
   (pr (fmt `(ind 10) `(cal 12 "foobar") `(put "--")))
   (pr (fmt `(ind 10) `(caf 12 #\* "foobar") `(put "--")))
   (pr (fmt '(bin (12 "-") 6)))
   (pr (fmt '(gap 4 "foo" "bar")))
+  (pr (fmt '(tie "-" "foo" "bar")))
   (pr (fmt `(raf 10 #\- "x"))))
 
 ;; (use-modules (tuile pr))
