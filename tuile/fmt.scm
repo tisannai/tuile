@@ -539,8 +539,8 @@
                   (else args))))
 
 
-(use-modules (tuile pr))
-;; #;
+;; (use-modules (tuile pr))
+#;
 (when #t
   (pr (fmt `(ind 10) `(cal 12 "foobar") `(put "--")))
   (pr (fmt `(ind 10) `(caf 12 #\* "foobar") `(put "--")))
