@@ -164,6 +164,9 @@
    assoc-ref-deep
    assoc-ref-single
 
+   atree
+   atree-ref
+
    ;; Now in hash.scm
    ;;    hash-has-key?
    ;;    hash-keys
@@ -1870,6 +1873,44 @@ comparator FN.
     (if (pair? val)
         (car val)
         *unspecified*)))
+
+
+;; Reference value from tree or #f if missing. Arguments can be a list
+;; or multiple arguments.
+;;
+;;     (define tree '((foo ((bar dii)))))
+;;     (atree tree '(foo bar))
+;;     (atree-ref tree 'foo 'bar)
+;;
+(define (atree tree keys)
+  (define v cadr)
+  (define (progress res)
+    (if res
+        (v res)
+        #f))
+  (let ((keys keys))
+    (cond
+     ((null? keys) #f)
+     ((null? (cdr keys)) (assoc (car keys) tree))
+     (else
+      (let lp ((tree tree)
+               (keys keys))
+        (if (pair? tree)
+            (if (null? (cdr keys))
+                (assoc (car keys) tree)
+                (lp (progress (assoc (car keys) tree))
+                    (cdr keys)))
+            #f))))))
+
+(define (atree-ref tree key . rest)
+  (define v cadr)
+  (define (return res)
+    (if res
+        (v res)
+        #f))
+  (cond
+   ((pair? key) (return (atree tree key)))
+   (else (return (atree tree (cons key rest))))))
 
 
 ;; Read all lines from port to list (or vector).
