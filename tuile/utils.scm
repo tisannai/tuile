@@ -167,6 +167,9 @@
    atree
    atree-ref
 
+   ttree
+   ttree-ref
+
    ;; Now in hash.scm
    ;;    hash-has-key?
    ;;    hash-keys
@@ -1878,7 +1881,7 @@ comparator FN.
 ;; Reference value from tree or #f if missing. Arguments can be a list
 ;; or multiple arguments.
 ;;
-;;     (define tree '((foo ((bar dii)))))
+;;     (define tree '(foo (bar dii) (dii duu)))
 ;;     (atree tree '(foo bar))
 ;;     (atree-ref tree 'foo 'bar)
 ;;
@@ -1911,6 +1914,40 @@ comparator FN.
   (cond
    ((pair? key) (return (atree tree key)))
    (else (return (atree tree (cons key rest))))))
+
+
+;; Reference value from tag tree or #f if missing. Arguments can be a
+;; list or multiple arguments.
+;;
+;;     (define tree '(foo (bar dii) (dii duu)))
+;;     (ttree tree '(foo bar))
+;;     (ttree-ref tree 'foo 'bar)
+;;
+(define (ttree tree keys)
+  (cond
+   ;; No keys means #f.
+   ((null? keys) #f)
+   (else
+    ;; Enter recursion if first key matches, and drop the key. Tree
+    ;; has tag-tree form in recursion.
+    (if (equal? (car keys) (car tree))
+        (let lp ((tree tree)
+                 (keys (cdr keys)))
+          ;; (ppr (list "keys: " keys " tree: " tree))
+          (if (pair? tree)
+              (if (null? keys)
+                  tree
+                  (lp (assoc (car keys) (cdr tree))
+                      (cdr keys)))
+              #f))
+        #f))))
+
+(define (ttree-ref tree key . rest)
+  (define (return res)
+    (and res (cadr res)))
+  (return (ttree tree (if (pair? key)
+                          key
+                          (cons key rest)))))
 
 
 ;; Read all lines from port to list (or vector).
@@ -2625,3 +2662,12 @@ comparator FN.
 ;; (use-modules (tuile pr))
 ;; (for-n! (idx (15 1) 1)
 ;;         (pri "      $display( \"operators:valv#{idx}: %b\", valv#{idx} );"))
+
+
+;; (use-modules (tuile pr))
+;; (define tree '(foo (bar dii)
+;;                    (dii duu)
+;;                    (jii (haa huu))))
+;; (ppr (ttree tree '(foo jii)))
+;; (ppr (ttree tree '(foo jii haa)))
+;; (ppr (ttree-ref tree '(foo jii haa)))
