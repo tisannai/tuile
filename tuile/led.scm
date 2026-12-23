@@ -54,13 +54,13 @@
 ;; ------------------------------------------------------------
 ;; Led State.
 
-;; Internal Gutman State per edited/accessed file.
+;; Internal Led State per edited/accessed file.
 (define-record-type state
   (fields
-   (mutable filename)               ; Gutman file name.
+   (mutable filename)               ; Led file name.
    (mutable text)                   ; Content as vector of lines.
    (mutable at)                     ; Current line number.
-   (mutable used)                   ; Current line number.
+   (mutable used)                   ; Used line count of text.
    (mutable mark)                   ; Default mark.
    ))
 
@@ -398,10 +398,21 @@
 
 
 
+;; Save file with current filename.
+;;
+;;     (save led)
+;;
 (define (save state)
   (when (state-filename state)
     (save-as state (state-filename state))))
 
+
+;; Save file with new filename.
+;;
+;; NOTE: Filename is not changed permanently.
+;;
+;;     (save-as led <new-file>)
+;;
 (define (save-as state filename)
   (call-with-output-file filename
     (lambda (port)
@@ -410,18 +421,23 @@
                 (display (vector-ref (state-text state) i) port)
                 (newline port))))))
 
+;; Return line count of text.
 (define (size state)
   (state-used state))
 
+;; Return filename.
 (define (filename state)
   (state-filename state))
 
+;; Return current line.
 (define (at state)
   (state-at state))
 
+;; Return text (content).
 (define (text state)
   (vector-copy (state-text state) 0 (state-used state)))
 
+;; Goto to line.
 (define (goto state line)
   (if (and (>= line 0)
            (< line (state-used state)))
@@ -430,56 +446,108 @@
         #t)
       #f))
 
+;; Step by 1 line, or given step.
+;;
+;;     (step led)
+;;     (step led -2)
+;;
 (define (step state . opt-step)
   (goto state (+ (state-at state) (-opt-arg opt-step 1))))
 
+;; Goto first line.
 (define (first state)
   (goto state 0))
 
+;; Goto last line.
 (define (last state)
   (goto state (1- (size state))))
 
+;; Set mark at current line.
 (define (mark state)
   (state-mark-set! state (state-at state)))
 
+;; Jump back to saved mark.
 (define (back state)
   (awhen (state-mark state)
          (goto state it)))
 
 ;; Search for string,regexp,proc 'forward or 'backward.
+;;
+;;     (search led 'string "hello")
+;;     (search led 'regexp "^hello" 'backward)
+;;
 (define (search state type text . opt-dir)
   (-search state (state-at state) type text (-opt-arg opt-dir 'forward)))
 
 ;; Find for string,regexp,proc 'forward (default) or 'backward and
 ;; land there.
+;;
+;;     (find led 'string "hello")
+;;     (find led 'regexp "^hello" 'backward)
+;;
 (define (find state type text . opt-dir)
   (-find state (state-at state) type text (-opt-arg opt-dir 'forward)))
 
 
+;; Return current line text, or requested line.
+;;
+;;     (get led)
+;;     (get led -1)
+;;
 (define (get state . opt-at)
   (vector-ref (state-text state) (-opt-at opt-at state)))
 
+;; Set current line text, or requested line.
+;;
+;;     (set led)
+;;     (set led -1)
+;;
 (define (set state text . opt-at)
   (vector-set! (state-text state) (-opt-at opt-at state) text))
 
-;; Add text and move step forward.
+;; Add text and move step forward over the added text.
+;;
+;; Added text can be a vector, list, or a single string.
+;;
+;;     (add led (list "foo" "bar"))
+;;
 (define (add state text)
   (let ((add-len (-insert-at state text (state-at state))))
     (step state add-len)))
 
+;; Insert text to current position, or requested line.
+;;
+;; Added text can be a vector, list, or a single string.
+;;
+;;     (insert led "line")
+;;     (insert led "line" -1)
+;;
 (define (insert state text . opt-at)
   (-insert-at state text (-opt-at opt-at state)))
 
+;; Append text to end.
+;;
+;; Added text can be a vector, list, or a single string.
+;;
+;;     (append led "line")
+;;
 (define (append state text)
   (-insert-at state text (size state)))
 
+;; Insert text from file to current position, or to requested line.
+;;
+;;     (include led "my-file.txt")
+;;     (include led "my-file.txt" -1)
+;;
 (define (include state filename . opt-at)
   (-insert-at state (-read-file filename) (-opt-at opt-at state)))
 
 ;; Remove current line or number of lines.
-;;    (remove s)            ; Remove current line and step 1.
-;;    (remove s 10)         ; Remove 10 lines at current line.
-;;    (remove s 10 20)      ; Remove lines 10-20.
+;;
+;;    (remove led)            ; Remove current line and step 1.
+;;    (remove led 10)         ; Remove 10 lines at current line.
+;;    (remove led 10 20)      ; Remove lines 10-20.
+;;
 (define (remove state . opt-args)
   (cond
    ((null? opt-args) (-remove-range-at state 1 (state-at state)))
@@ -489,7 +557,11 @@
            (a2 (second opt-args)))
       (-remove-range-at state (1+ (- a2 a1)) a1)))))
 
-
+;; Replace sub-string content of current line or requested line.
+;;
+;;     (replace led "hello" "goodbye")
+;;     (replace led "hello" "goodbye" 1)
+;;
 (define (replace state from to . opt-at)
   (-update-at state
               (lambda (line)
@@ -498,19 +570,27 @@
                                           to))
               (-opt-at opt-at state)))
 
-
+;; Replace regexp-matched content of current line or requested line.
+;;
+;;     (replace-re led "hel[lo]+" "goodbye")
+;;     (replace-re led "hel[lo]+" "goodbye" 1)
+;;
 (define (replace-re state from to . opt-at)
   (-update-at state
               (lambda (line)
                 (re-gsub from line to))
               (-opt-at opt-at state)))
 
-
+;; Replace proc-matched content of current line or requested line.
+;;
 ;; Proc should return non-false, if the update is to be stored.
+;;
+;;     (update led (lambda (line) (re-gsub "hel[lo]+" line "goodbye")))
+;;
 (define (update state proc . opt-at)
   (-update-at state proc (-opt-at opt-at state)))
 
-
+;; Clear all content and set line to 0.
 (define (clear state)
   (state-used-set! state 0)
   (state-at-set! state 0))
